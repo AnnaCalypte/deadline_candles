@@ -8,144 +8,133 @@ const result = document.querySelector('#finder-result');
 const stage = document.querySelector('.candle-stage');
 const choices = document.querySelectorAll('[data-pick]');
 const ledSwitches = document.querySelectorAll('.led-switch');
-const ritualCopy = {
-  de: ['Zum Anzünden gedrückt halten', 'Zum Löschen loslassen', 'Duft ansehen', 'Öffne dein Dokument und schreib die erste Zeile.', 'Lies einen Absatz laut und kürze einen Satz.', 'Wähle die letzte Aufgabe für heute.', 'LED einschalten', 'LED ausschalten'],
-  en: ['Hold to light', 'Release to extinguish', 'View scent', 'Open your document and write the first line.', 'Read a paragraph aloud and trim one sentence.', 'Choose your last task for tonight.', 'Turn LED on', 'Turn LED off'],
-  ru: ['Удерживай, чтобы зажечь', 'Отпусти, чтобы погасить', 'Смотреть аромат', 'Открой документ и напиши первую строку.', 'Прочитай абзац вслух и сократи одно предложение.', 'Выбери последнее дело на сегодня.', 'Включить подсветку', 'Выключить подсветку'],
-  uk: ['Утримуй, щоб запалити', 'Відпусти, щоб загасити', 'Переглянути аромат', 'Відкрий документ і напиши перший рядок.', 'Прочитай абзац уголос і скороти одне речення.', 'Обери останню справу на сьогодні.', 'Увімкнути підсвітку', 'Вимкнути підсвітку']
+const lightCopy = {
+  de: {
+    positions: ['Linke Kerze', 'Mittlere Kerze', 'Rechte Kerze'], candle: 'Kerze', lamp: 'Licht'
+  },
+  en: {
+    positions: ['Left candle', 'Middle candle', 'Right candle'], candle: 'Candle', lamp: 'Light'
+  },
+  ru: {
+    positions: ['Левая свеча', 'Центральная свеча', 'Правая свеча'], candle: 'Свеча', lamp: 'Подсветка'
+  },
+  uk: {
+    positions: ['Ліва свічка', 'Центральна свічка', 'Права свічка'], candle: 'Свічка', lamp: 'Підсвічування'
+  }
 };
-const stepIndex = {'first-draft': 3, 'final-edit': 4, 'night-shift': 5};
+const ritualCopy = {
+  de: ['Duft ansehen', 'Öffne dein Dokument und schreib die erste Zeile.', 'Lies einen Absatz laut und kürze einen Satz.', 'Wähle die letzte Aufgabe für heute.'],
+  en: ['View scent', 'Open your document and write the first line.', 'Read a paragraph aloud and trim one sentence.', 'Choose your last task for tonight.'],
+  ru: ['Смотреть аромат', 'Открой документ и напиши первую строку.', 'Прочитай абзац вслух и сократи одно предложение.', 'Выбери последнее дело на сегодня.'],
+  uk: ['Переглянути аромат', 'Відкрий документ і напиши перший рядок.', 'Прочитай абзац уголос і скороти одне речення.', 'Обери останню справу на сьогодні.']
+};
+const stepIndex = {'first-draft': 1, 'final-edit': 2, 'night-shift': 3};
 let scent = 'first-draft';
-let lit = false;
 
-function bindFlameHold(button, change) {
-  let activeInput = null;
-  let pulseTimer;
+// Coordinates in the 640px photos: wick x/y, jar width, base y, flame height.
+// The hit area includes both the wick and its jar, not the whole photograph.
+const photoScenes = [
+  {selector: '.hero-visual', height: 426, wicks: [[236.5,117,122,250,31], [378,188.5,144,357,37], [507,128,114,264,31]], existing: [378,183,12,23,-15,-.5]},
+  {selector: '#first-draft .product-image', height: 640, wicks: [[319.5,170,260,470,61]], name: 'First Draft'},
+  {selector: '#final-edit .product-image', height: 640, wicks: [[321,171,234,453,56]], name: 'Final Edit'},
+  {selector: '#night-shift .product-image', height: 640, wicks: [[321,184,254,493,58]], existing: [321,172,19,36,-24,-.8], name: 'Night Shift'},
+  {selector: '.modern-feature', height: 426, wicks: [[137,106,160,287,36], [313,224,192,344,39], [508,105,188,279,36]], existing: [313,206,14,26,19,-.7]}
+];
 
-  function begin(input) {
-    if (activeInput !== null) return;
-    activeInput = input;
-    change(true);
-  }
-  function release(input) {
-    if (activeInput === null || input !== activeInput) return;
-    clearTimeout(pulseTimer);
-    activeInput = null;
-    change(false);
-  }
-
-  button.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0 || activeInput !== null) return;
-    button.setPointerCapture(event.pointerId);
-    begin(event.pointerId);
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    button.addEventListener(type, event => release(event.pointerId));
-  }
-  button.addEventListener('contextmenu', event => event.preventDefault());
-  button.addEventListener('keydown', event => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!event.repeat) begin(event.key);
-  });
-  button.addEventListener('keyup', event => release(event.key));
-  // Assistive devices can activate a button without a press/release pair.
-  button.addEventListener('click', event => {
-    if (event.detail !== 0 || activeInput !== null) return;
-    begin('activation');
-    pulseTimer = setTimeout(() => release('activation'), 1600);
-  });
-  const cancel = () => release(activeInput);
-  button.addEventListener('blur', cancel);
-  window.addEventListener('blur', cancel);
-  window.addEventListener('pagehide', cancel);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancel();
-  });
+// Three original photos already have a flame. Cover only those pixels with
+// a feathered sample from the adjacent background, keeping the files intact.
+function coverFlame(plane, photo, scene, index) {
+  // Stretch a narrow vertical strip to keep the middle of the rim level.
+  const [x, y, rx, ry, offset, rise] = scene.existing;
+  const wickY = scene.wicks.find(wick => wick[0] === x)[1];
+  plane.innerHTML = `<svg class="wick-patch" aria-hidden="true" viewBox="0 0 640 ${scene.height}">
+    <defs>
+      <radialGradient id="edge-${index}"><stop offset=".76" stop-color="white"/>
+        <stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+      <mask id="patch-${index}"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#edge-${index})"/></mask>
+    </defs>
+    <g mask="url(#patch-${index})">
+      <image transform="translate(${x} ${rise}) scale(4 1) translate(${-x - offset} 0)"
+        width="640" height="${scene.height}" preserveAspectRatio="none"/>
+    </g>
+    <path d="M${x} ${wickY + 9}l-.4 -9" stroke="#553220" stroke-width="${rx / 4.5}" stroke-linecap="round"/>
+  </svg>`;
+  const sample = plane.querySelector('image');
+  const matchPhoto = () => sample.setAttribute('href', photo.currentSrc || photo.src);
+  photo.addEventListener('load', matchPhoto);
+  if (photo.complete) matchPhoto();
 }
 
-// Coordinates refer to the 640-pixel image variants. The overlay uses the
-// same centered cover crop as the photograph, including on narrow screens.
-const photoScenes = [
-  {selector: '.hero-visual', height: 426, wicks: [[236,117], [378,199], [507,128]], existing: [378,182,11,22]},
-  {selector: '#first-draft .product-image', height: 640, wicks: [[320,170]]},
-  {selector: '#final-edit .product-image', height: 640, wicks: [[321,171]]},
-  {selector: '#night-shift .product-image', height: 640, wicks: [[321,197]], existing: [321,171,17,34]},
-  {selector: '.modern-feature', height: 426, wicks: [[137,106], [313,224], [508,105]], existing: [313,205,12,24]}
-];
-const photoButtons = photoScenes.map(({selector, height, wicks, existing}, index) => {
-  const panel = document.querySelector(selector);
-  const photo = panel.querySelector('img');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'photo-switch';
-  const fires = wicks.map(([x, y]) => `<g transform="translate(${x} ${y})">
-    <g class="photo-fire"><circle r="35" fill="url(#glow-${index})"/>
-    <path d="M0 1 C-13 0 -7 -19 1 -35 C2 -23 12 -3 3 0Z" fill="#ffb449"/>
-    <path d="M0 0 C-6 -1 -4 -12 1 -22 C2 -13 7 -2 2 0Z" fill="#fff5ce"/></g></g>`).join('');
-  let patch = '';
-  if (existing) {
-    const [x,y,rx,ry] = existing;
-    patch = `<defs><radialGradient id="edge-${index}"><stop offset=".74" stop-color="white"/>
-      <stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
-      <mask id="patch-${index}"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#edge-${index})"/></mask></defs>
-      <g mask="url(#patch-${index})"><image x="${rx * 2}" width="640" height="${height}"/></g>`;
-  }
-  button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 640 ${height}" preserveAspectRatio="xMidYMid slice">
-    <defs><radialGradient id="glow-${index}"><stop stop-color="#ffd488" stop-opacity=".85"/>
-    <stop offset="1" stop-color="#ffad46" stop-opacity="0"/></radialGradient></defs>
-    ${patch}${fires}</svg><span class="photo-action"></span>`;
-  if (existing) {
-    const matchPhoto = () => button.querySelector('image').setAttribute('href', photo.currentSrc || photo.src);
-    photo.addEventListener('load', matchPhoto);
-    if (photo.complete) matchPhoto();
-  }
-  panel.append(button);
-  bindFlameHold(button, held => {
-    button.classList.toggle('burning', held);
-    updatePhotoLabel(button);
+const photoButtons = [];
+photoScenes.forEach((scene, index) => {
+  const panel = document.querySelector(scene.selector);
+  const layer = document.createElement('div');
+  layer.className = 'light-layer';
+  const plane = document.createElement('div');
+  plane.className = 'light-plane';
+  plane.style.setProperty('--ratio', 640 / scene.height);
+  if (scene.existing) coverFlame(plane, panel.querySelector('img'), scene, index);
+  scene.wicks.forEach(([x, y, width, bottom, size], i) => {
+    const top = y - size * 1.15;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wick-zone';
+    button.style.left = x / 640 * 100 + '%';
+    button.style.top = top / scene.height * 100 + '%';
+    button.style.width = width / 640 * 100 + '%';
+    button.style.height = (bottom - top) / scene.height * 100 + '%';
+    const socket = document.createElement('span');
+    socket.className = 'ember';
+    socket.style.top = (y - top) / (bottom - top) * 100 + '%';
+    socket.style.width = size * 5 / width * 100 + '%';
+    button.append(socket);
+    plane.append(button);
+    bindLight(button, candlePainter(socket));
+    const studioName = panel.classList.contains('modern-feature') ? Object.values(recommendations)[i] + ' / Studio' : null;
+    photoButtons.push({button, name: scene.name || studioName, position: i});
   });
-  return button;
+  layer.append(plane);
+  panel.append(layer);
 });
 
-function updatePhotoLabel(button) {
-  const words = ritualCopy[document.documentElement.lang];
-  button.querySelector('.photo-action').textContent = words[button.classList.contains('burning') ? 1 : 0];
+for (const button of ledSwitches) {
+  button.hidden = false;
+  bindLight(button, lampPainter(button, !!button.closest('.junior')));
 }
+
+const stageButton = stage.querySelector('.glass');
+bindLight(stageButton, candlePainter(stage.querySelector('.ember')), renderRitual);
 
 function renderRitual() {
   const words = ritualCopy[document.documentElement.lang];
-  photoButtons.forEach(updatePhotoLabel);
+  const lit = stageButton.dataset.light !== 'off';
   stage.hidden = false;
   stage.dataset.scent = scent;
   stage.classList.toggle('is-lit', lit);
   stage.querySelector('.jar-label em').textContent = recommendations[scent];
-  stage.querySelector('.stage-action').textContent = words[lit ? 1 : 0];
-  stage.setAttribute('aria-label', words[lit ? 1 : 0] + ' · ' + recommendations[scent]);
+  stageButton.setAttribute('aria-label', lightCopy[document.documentElement.lang].candle + ' · ' + recommendations[scent]);
   choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.pick === scent)));
   const link = document.createElement('a');
   link.href = '#' + scent;
-  link.textContent = words[2] + ' ↗';
+  link.textContent = words[0] + ' ↗';
   result.replaceChildren(document.createTextNode((lit ? words[stepIndex[scent]] : recommendations[scent]) + ' '), link);
-  for (const button of ledSwitches) {
-    button.hidden = false;
-    button.querySelector('span').textContent = words[button.closest('.kid-image').classList.contains('led-on') ? 7 : 6];
-  }
 }
 
 choices.forEach(button => button.addEventListener('click', () => {
-  if (scent !== button.dataset.pick) lit = false;
   scent = button.dataset.pick;
   renderRitual();
 }));
-bindFlameHold(stage, held => {
-  lit = held;
-  renderRitual();
-});
-ledSwitches.forEach(button => button.addEventListener('click', () => {
-  button.closest('.kid-image').classList.toggle('led-on');
-  renderRitual();
-}));
+
+function labelLights() {
+  const words = lightCopy[document.documentElement.lang];
+  for (const {button, name, position} of photoButtons) {
+    button.setAttribute('aria-label', name ? words.candle + ' · ' + name : words.positions[position]);
+  }
+  for (const button of ledSwitches) {
+    const product = button.closest('.kid-card').querySelector('h3').textContent;
+    button.setAttribute('aria-label', words.lamp + ' · ' + product);
+  }
+}
 
 // The German page is the source copy. Each row keeps the other three languages together.
 const copy = [
@@ -300,6 +289,7 @@ function setLanguage(language) {
   document.querySelector('meta[name="description"]').content = descriptions[language];
   document.title = `Deadline Candle — ${ {de:'Duftkerzen für Studium und kreative Arbeit',en:'Scented candles for study and creative work',ru:'Ароматические свечи для учёбы и творчества',uk:'Ароматичні свічки для навчання та творчості'}[language]}`;
   renderRitual();
+  labelLights();
   setAccessibleLanguage(language);
   try { localStorage.setItem('deadline-candle-language', language); } catch {}
 }
