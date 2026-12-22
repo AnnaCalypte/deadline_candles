@@ -176,7 +176,7 @@ function setLanguage(language) {
   });
   document.querySelectorAll('[data-lang]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === language)));
   document.querySelector('meta[name="description"]').content = descriptions[language];
-  document.title = `Deadline Candle — ${ {de:'Zünd den Anfang an.',en:'Light the beginning.',ru:'Зажги начало.',uk:'Запали початок.'}[language]}`;
+  document.title = `Deadline Candle — ${ {de:'Duftkerzen für Studium und kreative Arbeit',en:'Scented candles for study and creative work',ru:'Ароматические свечи для учёбы и творчества',uk:'Ароматичні свічки для навчання та творчості'}[language]}`;
   const active = document.querySelector('[data-pick][aria-pressed="true"]');
   if (active) active.click();
   else result.textContent = {de:'Dein Projekt kennt die Deadline. Wir finden den Duft dazu.',en:'Your project knows the deadline. We will find the scent.',ru:'Твой проект знает дедлайн. Найдём подходящий аромат.',uk:'Твій проєкт знає дедлайн. Знайдемо відповідний аромат.'}[language];
