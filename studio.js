@@ -18,8 +18,58 @@ const stepIndex = {'first-draft': 3, 'final-edit': 4, 'night-shift': 5};
 let scent = 'first-draft';
 let lit = false;
 
+// Coordinates refer to the 640-pixel image variants. The overlay uses the
+// same centered cover crop as the photograph, including on narrow screens.
+const photoScenes = [
+  {selector: '.hero-visual', height: 426, wicks: [[236,117], [378,199], [507,128]], existing: [378,182,11,22]},
+  {selector: '#first-draft .product-image', height: 640, wicks: [[320,170]]},
+  {selector: '#final-edit .product-image', height: 640, wicks: [[321,171]]},
+  {selector: '#night-shift .product-image', height: 640, wicks: [[321,197]], existing: [321,171,17,34]},
+  {selector: '.modern-feature', height: 426, wicks: [[137,106], [313,224], [508,105]], existing: [313,205,12,24]}
+];
+const photoButtons = photoScenes.map(({selector, height, wicks, existing}, index) => {
+  const panel = document.querySelector(selector);
+  const photo = panel.querySelector('img');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'photo-switch';
+  const fires = wicks.map(([x, y]) => `<g transform="translate(${x} ${y})">
+    <g class="photo-fire"><circle r="35" fill="url(#glow-${index})"/>
+    <path d="M0 1 C-13 0 -7 -19 1 -35 C2 -23 12 -3 3 0Z" fill="#ffb449"/>
+    <path d="M0 0 C-6 -1 -4 -12 1 -22 C2 -13 7 -2 2 0Z" fill="#fff5ce"/></g></g>`).join('');
+  let patch = '';
+  if (existing) {
+    const [x,y,rx,ry] = existing;
+    patch = `<defs><radialGradient id="edge-${index}"><stop offset=".74" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+      <mask id="patch-${index}"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#edge-${index})"/></mask></defs>
+      <g mask="url(#patch-${index})"><image x="${rx * 2}" width="640" height="${height}"/></g>`;
+  }
+  button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 640 ${height}" preserveAspectRatio="xMidYMid slice">
+    <defs><radialGradient id="glow-${index}"><stop stop-color="#ffd488" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#ffad46" stop-opacity="0"/></radialGradient></defs>
+    ${patch}${fires}</svg><span class="photo-action"></span>`;
+  if (existing) {
+    const matchPhoto = () => button.querySelector('image').setAttribute('href', photo.currentSrc || photo.src);
+    photo.addEventListener('load', matchPhoto);
+    if (photo.complete) matchPhoto();
+  }
+  panel.append(button);
+  button.addEventListener('click', () => {
+    button.classList.toggle('burning');
+    updatePhotoLabel(button);
+  });
+  return button;
+});
+
+function updatePhotoLabel(button) {
+  const words = ritualCopy[document.documentElement.lang];
+  button.querySelector('.photo-action').textContent = words[button.classList.contains('burning') ? 1 : 0];
+}
+
 function renderRitual() {
   const words = ritualCopy[document.documentElement.lang];
+  photoButtons.forEach(updatePhotoLabel);
   stage.hidden = false;
   stage.dataset.scent = scent;
   stage.classList.toggle('is-lit', lit);
@@ -33,7 +83,7 @@ function renderRitual() {
   result.replaceChildren(document.createTextNode((lit ? words[stepIndex[scent]] : recommendations[scent]) + ' '), link);
   for (const button of ledSwitches) {
     button.hidden = false;
-    button.textContent = words[button.closest('.kid-image').classList.contains('led-on') ? 7 : 6];
+    button.querySelector('span').textContent = words[button.closest('.kid-image').classList.contains('led-on') ? 7 : 6];
   }
 }
 
