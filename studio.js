@@ -9,14 +9,60 @@ const stage = document.querySelector('.candle-stage');
 const choices = document.querySelectorAll('[data-pick]');
 const ledSwitches = document.querySelectorAll('.led-switch');
 const ritualCopy = {
-  de: ['Kerze anzünden', 'Kerze löschen', 'Duft ansehen', 'Öffne dein Dokument und schreib die erste Zeile.', 'Lies einen Absatz laut und kürze einen Satz.', 'Wähle die letzte Aufgabe für heute.', 'LED einschalten', 'LED ausschalten'],
-  en: ['Light the candle', 'Blow out the candle', 'View scent', 'Open your document and write the first line.', 'Read a paragraph aloud and trim one sentence.', 'Choose your last task for tonight.', 'Turn LED on', 'Turn LED off'],
-  ru: ['Зажечь свечу', 'Погасить свечу', 'Смотреть аромат', 'Открой документ и напиши первую строку.', 'Прочитай абзац вслух и сократи одно предложение.', 'Выбери последнее дело на сегодня.', 'Включить подсветку', 'Выключить подсветку'],
-  uk: ['Запалити свічку', 'Загасити свічку', 'Переглянути аромат', 'Відкрий документ і напиши перший рядок.', 'Прочитай абзац уголос і скороти одне речення.', 'Обери останню справу на сьогодні.', 'Увімкнути підсвітку', 'Вимкнути підсвітку']
+  de: ['Zum Anzünden gedrückt halten', 'Zum Löschen loslassen', 'Duft ansehen', 'Öffne dein Dokument und schreib die erste Zeile.', 'Lies einen Absatz laut und kürze einen Satz.', 'Wähle die letzte Aufgabe für heute.', 'LED einschalten', 'LED ausschalten'],
+  en: ['Hold to light', 'Release to extinguish', 'View scent', 'Open your document and write the first line.', 'Read a paragraph aloud and trim one sentence.', 'Choose your last task for tonight.', 'Turn LED on', 'Turn LED off'],
+  ru: ['Удерживай, чтобы зажечь', 'Отпусти, чтобы погасить', 'Смотреть аромат', 'Открой документ и напиши первую строку.', 'Прочитай абзац вслух и сократи одно предложение.', 'Выбери последнее дело на сегодня.', 'Включить подсветку', 'Выключить подсветку'],
+  uk: ['Утримуй, щоб запалити', 'Відпусти, щоб загасити', 'Переглянути аромат', 'Відкрий документ і напиши перший рядок.', 'Прочитай абзац уголос і скороти одне речення.', 'Обери останню справу на сьогодні.', 'Увімкнути підсвітку', 'Вимкнути підсвітку']
 };
 const stepIndex = {'first-draft': 3, 'final-edit': 4, 'night-shift': 5};
 let scent = 'first-draft';
 let lit = false;
+
+function bindFlameHold(button, change) {
+  let activeInput = null;
+  let pulseTimer;
+
+  function begin(input) {
+    if (activeInput !== null) return;
+    activeInput = input;
+    change(true);
+  }
+  function release(input) {
+    if (activeInput === null || input !== activeInput) return;
+    clearTimeout(pulseTimer);
+    activeInput = null;
+    change(false);
+  }
+
+  button.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || activeInput !== null) return;
+    button.setPointerCapture(event.pointerId);
+    begin(event.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => release(event.pointerId));
+  }
+  button.addEventListener('contextmenu', event => event.preventDefault());
+  button.addEventListener('keydown', event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!event.repeat) begin(event.key);
+  });
+  button.addEventListener('keyup', event => release(event.key));
+  // Assistive devices can activate a button without a press/release pair.
+  button.addEventListener('click', event => {
+    if (event.detail !== 0 || activeInput !== null) return;
+    begin('activation');
+    pulseTimer = setTimeout(() => release('activation'), 1600);
+  });
+  const cancel = () => release(activeInput);
+  button.addEventListener('blur', cancel);
+  window.addEventListener('blur', cancel);
+  window.addEventListener('pagehide', cancel);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancel();
+  });
+}
 
 // Coordinates refer to the 640-pixel image variants. The overlay uses the
 // same centered cover crop as the photograph, including on narrow screens.
@@ -55,8 +101,8 @@ const photoButtons = photoScenes.map(({selector, height, wicks, existing}, index
     if (photo.complete) matchPhoto();
   }
   panel.append(button);
-  button.addEventListener('click', () => {
-    button.classList.toggle('burning');
+  bindFlameHold(button, held => {
+    button.classList.toggle('burning', held);
     updatePhotoLabel(button);
   });
   return button;
@@ -92,8 +138,8 @@ choices.forEach(button => button.addEventListener('click', () => {
   scent = button.dataset.pick;
   renderRitual();
 }));
-stage.addEventListener('click', () => {
-  lit = !lit;
+bindFlameHold(stage, held => {
+  lit = held;
   renderRitual();
 });
 ledSwitches.forEach(button => button.addEventListener('click', () => {
