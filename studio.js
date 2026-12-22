@@ -5,25 +5,51 @@ const recommendations = {
 };
 
 const result = document.querySelector('#finder-result');
-for (const button of document.querySelectorAll('[data-pick]')) {
-  button.addEventListener('click', () => {
-    for (const choice of document.querySelectorAll('[data-pick]')) {
-      choice.setAttribute('aria-pressed', String(choice === button));
-    }
-    const product = recommendations[button.dataset.pick];
-    const messages = {
-      de: `Dein Match: ${product}. Ein guter Anfang für genau diese Phase.`,
-      en: `Your match: ${product}. A good start for this phase.`,
-      ru: `Ваш вариант: ${product}. Хорошее начало для этого этапа.`,
-      uk: `Ваш варіант: ${product}. Гарний початок для цього етапу.`
-    };
-    result.replaceChildren(document.createTextNode(messages[document.documentElement.lang]));
-    const link = document.createElement('a');
-    link.href = `#${button.dataset.pick}`;
-    link.textContent = {de:' Duft ansehen ↗',en:' View scent ↗',ru:' Смотреть аромат ↗',uk:' Переглянути аромат ↗'}[document.documentElement.lang];
-    result.append(link);
-  });
+const stage = document.querySelector('.candle-stage');
+const choices = document.querySelectorAll('[data-pick]');
+const ledSwitches = document.querySelectorAll('.led-switch');
+const ritualCopy = {
+  de: ['Kerze anzünden', 'Kerze löschen', 'Duft ansehen', 'Öffne dein Dokument und schreib die erste Zeile.', 'Lies einen Absatz laut und kürze einen Satz.', 'Wähle die letzte Aufgabe für heute.', 'LED einschalten', 'LED ausschalten'],
+  en: ['Light the candle', 'Blow out the candle', 'View scent', 'Open your document and write the first line.', 'Read a paragraph aloud and trim one sentence.', 'Choose your last task for tonight.', 'Turn LED on', 'Turn LED off'],
+  ru: ['Зажечь свечу', 'Погасить свечу', 'Смотреть аромат', 'Открой документ и напиши первую строку.', 'Прочитай абзац вслух и сократи одно предложение.', 'Выбери последнее дело на сегодня.', 'Включить подсветку', 'Выключить подсветку'],
+  uk: ['Запалити свічку', 'Загасити свічку', 'Переглянути аромат', 'Відкрий документ і напиши перший рядок.', 'Прочитай абзац уголос і скороти одне речення.', 'Обери останню справу на сьогодні.', 'Увімкнути підсвітку', 'Вимкнути підсвітку']
+};
+const stepIndex = {'first-draft': 3, 'final-edit': 4, 'night-shift': 5};
+let scent = 'first-draft';
+let lit = false;
+
+function renderRitual() {
+  const words = ritualCopy[document.documentElement.lang];
+  stage.hidden = false;
+  stage.dataset.scent = scent;
+  stage.classList.toggle('is-lit', lit);
+  stage.querySelector('.jar-label em').textContent = recommendations[scent];
+  stage.querySelector('.stage-action').textContent = words[lit ? 1 : 0];
+  stage.setAttribute('aria-label', words[lit ? 1 : 0] + ' · ' + recommendations[scent]);
+  choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.pick === scent)));
+  const link = document.createElement('a');
+  link.href = '#' + scent;
+  link.textContent = words[2] + ' ↗';
+  result.replaceChildren(document.createTextNode((lit ? words[stepIndex[scent]] : recommendations[scent]) + ' '), link);
+  for (const button of ledSwitches) {
+    button.hidden = false;
+    button.textContent = words[button.closest('.kid-image').classList.contains('led-on') ? 7 : 6];
+  }
 }
+
+choices.forEach(button => button.addEventListener('click', () => {
+  if (scent !== button.dataset.pick) lit = false;
+  scent = button.dataset.pick;
+  renderRitual();
+}));
+stage.addEventListener('click', () => {
+  lit = !lit;
+  renderRitual();
+});
+ledSwitches.forEach(button => button.addEventListener('click', () => {
+  button.closest('.kid-image').classList.toggle('led-on');
+  renderRitual();
+}));
 
 // The German page is the source copy. Each row keeps the other three languages together.
 const copy = [
@@ -39,7 +65,7 @@ const copy = [
   ['h1', 'Light the<br><em>beginning</em>.', 'Зажги<br><em>начало</em>.', 'Запали<br><em>початок</em>.'],
   ['.hero-lead', 'The deadline is coming. Motivation missed the train. Deadline Candle makes the first step visible: light the candle, choose a task, begin.', 'Дедлайн приближается. Мотивация опоздала на поезд. Deadline Candle помогает обозначить первый шаг: зажги свечу, выбери задачу и начни.', 'Дедлайн наближається. Мотивація запізнилася на потяг. Deadline Candle допомагає позначити перший крок: запали свічку, обери завдання й почни.'],
   ['.hero-actions .button', 'Explore the collection ↗', 'Смотреть коллекцию ↗', 'Переглянути колекцію ↗'],
-  ['.hero-actions .text-link:not(.homework-link)', 'Why a candle?', 'Почему свеча?', 'Чому свічка?'],
+  ['.hero-actions .text-link:not(.homework-link)', 'Light a candle ↘', 'Зажечь свечу ↘', 'Запалити свічку ↘'],
   ['.homework-link', 'See Homework Hero ↘', 'Смотреть Homework Hero ↘', 'Переглянути Homework Hero ↘'],
   ['.hero-note', 'Three scent ideas. Three sizes. One generous helping of “I’m starting now.”', 'Три аромата. Три размера. И большая порция «я начинаю прямо сейчас».', 'Три аромати. Три розміри. І велика порція «я починаю просто зараз».'],
   ['.visual-tag', 'The deadline will not wait.<br>You can still take a breath.', 'Дедлайн не подождёт.<br>А вдохнуть всё-таки можно.', 'Дедлайн не зачекає.<br>А вдихнути все ж можна.'],
@@ -177,9 +203,7 @@ function setLanguage(language) {
   document.querySelectorAll('[data-lang]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === language)));
   document.querySelector('meta[name="description"]').content = descriptions[language];
   document.title = `Deadline Candle — ${ {de:'Duftkerzen für Studium und kreative Arbeit',en:'Scented candles for study and creative work',ru:'Ароматические свечи для учёбы и творчества',uk:'Ароматичні свічки для навчання та творчості'}[language]}`;
-  const active = document.querySelector('[data-pick][aria-pressed="true"]');
-  if (active) active.click();
-  else result.textContent = {de:'Dein Projekt kennt die Deadline. Wir finden den Duft dazu.',en:'Your project knows the deadline. We will find the scent.',ru:'Твой проект знает дедлайн. Найдём подходящий аромат.',uk:'Твій проєкт знає дедлайн. Знайдемо відповідний аромат.'}[language];
+  renderRitual();
   setAccessibleLanguage(language);
   try { localStorage.setItem('deadline-candle-language', language); } catch {}
 }
